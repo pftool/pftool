@@ -45,10 +45,6 @@ typedef std::map<std::string, PodTimingMap>::iterator RepoPodMapIt;
 
 RepoPodMap timing_stats_map; //only manager would use this
 
-// avoid deadlock where ACCUM_PROC tries to print errors/diagnostics
-// after OUTPUT_PROC is already in MPI_Finalize().
-MPI_Comm worker_comm; // manager + workers
-MPI_Comm accum_comm;  // manager + ACCUM
 #ifdef CONDUIT
    static char global_conduit_nomove_sent = 0;
 #endif
@@ -141,23 +137,6 @@ int main(int argc, char *argv[])
     if (MPI_Comm_rank(MPI_COMM_WORLD, &rank) != MPI_SUCCESS)
     {
         fprintf(stderr, "Error in MPI_Comm_rank\n");
-        return -1;
-    }
-
-    // These communicators allow all the "common" workers (rank >=
-    // START_PROC), plus ACCUM_PROC and MANAGER_PROC, to gather at a
-    // barrier before manager shuts down OUTPUT_PROC.
-
-    // (we only use the partition matching the test)
-    if (MPI_Comm_split(MPI_COMM_WORLD, ((rank == 0) || (rank >= START_PROC)), rank, &worker_comm))
-    {
-        fprintf(stderr, "Error creating worker_comm\n");
-        return -1;
-    }
-    // (we only use the partition matching the test)
-    if (MPI_Comm_split(MPI_COMM_WORLD, ((rank == 0) || (rank == ACCUM_PROC)), rank, &accum_comm))
-    {
-        fprintf(stderr, "Error creating accum_comm\n");
         return -1;
     }
 
@@ -648,7 +627,7 @@ int main(int argc, char *argv[])
         }
         else
         {
-            worker(rank, o);
+            worker(rank, nproc, o);
         }
     }
 
@@ -763,8 +742,7 @@ int manager(int rank,
     // If we use 'errsend' functions anywhere before the MPI_Bcast(), we'll
     // deadlock because OUTPUT_PROC is waiting at the Bcast() below, like
     // everyone else.  Either the errsend() functions should send
-    // asynchronously, or OUTPUT_PROC should skip the bcasts.  Maybe the
-    // bcasts should just apply to worker_comm?
+    // asynchronously, or OUTPUT_PROC should skip the bcasts.
     // ...........................................................................
 
     if (!o.verbose)
@@ -954,18 +932,18 @@ int manager(int rank,
 
     free_worker_count = nproc - START_PROC;
 
-    sprintf(message, "INFO  HEADER   ========================  %s  ============================\n", o.jid);
+    snprintf(message, MESSAGESIZE, "INFO  HEADER   ========================  %s  ============================\n", o.jid);
     write_output(message, 1);
-    sprintf(message, "INFO  HEADER   Starting Path: '%s'\n", beginning_node.path);
+    snprintf(message, MESSAGESIZE, "INFO  HEADER   Starting Path: '%s'\n", beginning_node.path);
     write_output(message, 1);
 
     {
         PathPtr p_src(PathFactory::create(beginning_node.path));
-        sprintf(message, "INFO  HEADER   Source-type: %s\n", p_src->class_name().get());
+        snprintf(message, MESSAGESIZE, "INFO  HEADER   Source-type: %s\n", p_src->class_name().get());
         write_output(message, 1);
 
         PathPtr p_dest(PathFactory::create(dest_path));
-        sprintf(message, "INFO  HEADER   Dest-type:   %s\n", p_dest->class_name().get());
+        snprintf(message, MESSAGESIZE, "INFO  HEADER   Dest-type:   %s\n", p_dest->class_name().get());
         write_output(message, 1);
 
 #ifdef CONDUIT
@@ -1207,7 +1185,7 @@ int manager(int rank,
                 if (o.logging)
                 {
                     // syslog includes the interval BW
-                    sprintf(message,
+                    snprintf(message, MESSAGESIZE,
                             "INFO  ACCUM  files/chunks: %7s    "
                             "data: %10sB / %10sB    "
                             "BW: (interval: %10sB/s    overall: %10sB/s)    "
@@ -1218,7 +1196,7 @@ int manager(int rank,
                             non_fatal);
                     write_output(message, 2); // syslog-only
                 }
-                sprintf(message,
+                snprintf(message, MESSAGESIZE,
                         "INFO  ACCUM  files/chunks: %7s    "
                         "data: %10sB / %10sB    "
                         "avg BW: %10sB/s    "
@@ -1256,58 +1234,88 @@ int manager(int rank,
     gettimeofday(&out, NULL);
     double elapsed_time = (double)(out.tv_sec - in.tv_sec) + ((double)(out.tv_usec - in.tv_usec) / 1000000) + 0.0000001;
 
-    // Manager and regular workers are done.
-    // Coordinate shutdown of OUTPUT_PROC.
-    //
-    //    NOTE: worker_copylist() and worker_comparelist() call
-    //    update_chunk() on their way out, which results in a UPDCHUNK
-    //    message sent directly to the ACCUM_PROC.  Then the sending worker
-    //    immediately reports WORKDONE.  We (manager) might see that
-    //    WORKDONE, determine that all work is completed, then come here
-    //    and send EXIT to everyone .... all before ACCUM_PROC finishes
-    //    handling the UPDCHUNK.
-    //
-    //    Suppose the OUTPUT_PROC gets our EXIT command, and moves to
-    //    MPI_Finalize().  If the ACCUM_PROC (still working on the
-    //    UPDCHUNK) produces any output (e.g. error-messages or diagnostics
-    //    in worker_update_chunk) then (a) pftool deadlocks with
-    //    successful-looking footer printed, and (b) the error-messages or
-    //    diagnostic will never be seen.
-    //
-    //    We could fix this by making UPDCHUNK synchronous, but that misses
-    //    part of the point of shunting this work to ACCUM_PROC.  There are
-    //    some patches (in the handle_ctl_C branch that address this in a
-    //    better way than we're doing here, but this will be a start.
-    //
-    //    [Putting this here, instead of after the footer, so any
-    //    err/diagnostic output from ACCUM_PROC will have a chance to
-    //    print, before the footer.]
+	// Manager and regular workers are done.
+	// Coordinate shutdown of OUTPUT_PROC.
+	//
+	//    NOTE: worker_copylist() and worker_comparelist() may still produce
+	//    UPDCHUNK messages ( sent to the ACCUM_PROC ).
+	//    Any rank which previously performed COPY work may still produce
+	//    NONFATALINCCMD messages sent to this manager rank.
+	//    We (manager) might see a WORKDONE from a rank prior to the ACCUM
+	//    processing its UPDCHUNK message(s) or prior to the rank even
+	//    sending all NONFATALINCCMD messages.
+	//
+	//    This has been addressed by having workers send EXITCMD messages
+	//    to both the manager and ACCUM_PROC during shutdown.
+	//    This is the expected order of operations:
+	//    (1)- Manager signals all workers with EXITCMD to begin shutdown
+	//       - Workers finalize state and send any last-minute UPDCHUNK or NONFATALINCCMD
+	//         commands
+	//       - Workers send EXITCMD to the ACCUM, signaling an end to UPDCHUNK info
+	//       - Workers echo back EXITCMD to the manager, then terminate
+	//       - ACCUM continues normal message processing until receiving EXITCMD from every
+	//         worker ( this ensures full message receipt: workers -> ACCUM )
+	//       - ACCUM sends EXITCMD to the manager, then terminates
+	//    (2)- Manager performs blocking-recv of outstanding messages until all worker
+	//         & ACCUM EXITCMD messages have been processed ( this ensures full message receipt:
+	//         workers & ACCUM -> manager )
+	//
+	//    Only the manager & output ranks should be running (productively) beyond this point.
+	//    Manager is free to send final output messages, followed by EXITCMD (3).
+	//
 
     // (1) shutdown "regular" workers
     for (i = START_PROC; i < nproc; i++)
     {
         send_worker_exit(i);
     }
-    MPI_Barrier(worker_comm);
+	// (2) recieve any outstanding worker messages, noting errors
+	//   also note ACCUM exit, if received
+	int running_workers = nproc - START_PROC;
+	int accum_alive = 1;
+	while(running_workers  ||  accum_alive) {
+		int mpi_return = MPI_Recv(&type_cmd, 1, MPI_INT, MPI_ANY_SOURCE, MPI_ANY_TAG, MPI_COMM_WORLD, &status);
+		if (mpi_return != MPI_SUCCESS) {
+			errsend(FATAL, "Failed to receive messages during worker shutdown procedure\n");
+		}
 
-    // (1+) Crude attempt to assure that ACCUM gets any pending UPDCHUNK
-    // messages (sent from now-closed workers), before it gets EXIT from us.
-    sleep(2);
-
-    // (2) shutdown ACCUM_PROC (letting it finish whatever it's doing)
-    send_worker_exit(ACCUM_PROC);
-    MPI_Barrier(accum_comm);
+		sending_rank = status.MPI_SOURCE;
+		PRINT_MPI_DEBUG("rank %d: manager() Receiving the command %s from rank %d ( WORKER SHUTDOWN PROCEDURE )\n",
+				rank, cmd2str((OpCode)type_cmd), sending_rank);
+		if ( type_cmd == EXITCMD  &&  sending_rank >= START_PROC ) {
+			// note worker completion
+			running_workers--;
+		}
+		else if ( type_cmd == EXITCMD  &&  sending_rank == ACCUM_PROC ) {
+			// note accum completion
+			accum_alive = 0;
+		}
+		else {
+			// note any other pending messages as a non-fatal, regardless
+			non_fatal++;
+			// only pseudo-expected case is NONFATALINC ( which we've already honored by the previous line )
+			//   print an new error message for all other cases
+			if ( type_cmd != NONFATALINCCMD ) {
+				// this should techinically be an errsend(); but that would result in sending another NONFATALINC to ourselves, which we do not want
+				snprintf(message, MESSAGESIZE, "ERROR NONFATAL: Unexpected %s message received from rank %d during worker shutdown procedure\n", cmd2str((OpCode)type_cmd), sending_rank);
+				write_output(message, 1);
+			}
+		}
+	}
 
     // OUTPUT_PROC is still running ...
-    sprintf(message, "INFO  FOOTER   ========================   NONFATAL ERRORS = %d   ================================\n", non_fatal);
+
+
+	// print FOOTER for this run
+    snprintf(message, MESSAGESIZE, "INFO  FOOTER   ========================   NONFATAL ERRORS = %d   ================================\n", non_fatal);
     write_output(message, 1);
-    sprintf(message, "INFO  FOOTER   =================================================================================\n");
+    snprintf(message, MESSAGESIZE, "INFO  FOOTER   =================================================================================\n");
     write_output(message, 1);
 
-    sprintf(message, "INFO  FOOTER   Total Dirs Examined:        %4d\n", examined_dir_count);
+    snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Dirs Examined:        %4d\n", examined_dir_count);
     write_output(message, 1);
 
-    sprintf(message, "INFO  FOOTER   Total Files/Links Examined: %4d\n", examined_file_count);
+    snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Files/Links Examined: %4d\n", examined_file_count);
     write_output(message, 1);
 
     static const size_t BUF_SIZE = 1024;
@@ -1318,48 +1326,48 @@ int manager(int rank,
     if (o.work_type == LSWORK)
     {
         human_readable(human_val, BUF_SIZE, examined_byte_count);
-        sprintf(message, "INFO  FOOTER   Total Data Examined:    %10sB\n", human_val);
+        snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Data Examined:    %10sB\n", human_val);
         write_output(message, 1);
     }
 
     if (o.work_type == COPYWORK)
     {
-        sprintf(message, "INFO  FOOTER   Total Buffers Written:      %4d\n", num_copied_files);
+        snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Buffers Written:      %4d\n", num_copied_files);
         write_output(message, 1);
 
         human_readable(human_val, BUF_SIZE, num_copied_bytes);
-        sprintf(message, "INFO  FOOTER   Total Data Copied:          %10sB\n", human_val);
+        snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Data Copied:          %10sB\n", human_val);
 
         if ((num_copied_bytes / (1024 * 1024)) > 0)
         {
-            sprintf(message, "INFO  FOOTER   Data Rate:                  %5sB/second\n",
+            snprintf(message, MESSAGESIZE, "INFO  FOOTER   Data Rate:                  %5sB/second\n",
                     bw_avg);
             write_output(message, 1);
         }
     }
     else if (o.work_type == COMPAREWORK)
     {
-        sprintf(message, "INFO  FOOTER   Total Files Compared:       %4d\n", num_copied_files);
+        snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Files Compared:       %4d\n", num_copied_files);
         write_output(message, 1);
 
         if (o.meta_data_only == 0)
         {
             human_readable(human_val, BUF_SIZE, num_copied_bytes);
-            sprintf(message, "INFO  FOOTER   Total Data Compared:        %10sB\n", human_val);
+            snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Data Compared:        %10sB\n", human_val);
             write_output(message, 1);
         }
         else
         { // we're going to print the "things we think are different" message if doing meta compare only
           // different math because we're overloading the usage of these vars in different modes
             human_readable(human_val, BUF_SIZE, num_copied_bytes);
-            sprintf(message, "INFO  FOOTER   Total Data Different:   %10sB\n", human_val);
+            snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Data Different:   %10sB\n", human_val);
             write_output(message, 1);
         }
-        sprintf(message, "INFO  FOOTER   Total Files Different:      %4d\n", non_fatal);
+        snprintf(message, MESSAGESIZE, "INFO  FOOTER   Total Files Different:      %4d\n", non_fatal);
         write_output(message, 1);
     }
 
-    sprintf(message, "INFO  FOOTER   Elapsed Time:               %lf seconds\n", elapsed_time);
+    snprintf(message, MESSAGESIZE, "INFO  FOOTER   Elapsed Time:               %lf seconds\n", elapsed_time);
     write_output(message, 1);
 
 #ifdef CONDUIT
@@ -1371,7 +1379,7 @@ int manager(int rank,
 #endif
 
     // (3) *now* we're done with OUTPUT_PROC.  All other workers have exited.
-    send_worker_exit(OUTPUT_PROC); // no need for barrier here ...
+    send_worker_exit(OUTPUT_PROC);
 
     free(proc_status);
 
@@ -1546,7 +1554,7 @@ void worker_show_timing_data(int sending_rank, struct options &o) {}
 
 
 //worker
-void worker(int rank, struct options &o)
+void worker(int rank, int nproc, struct options &o)
 {
     MPI_Status status;
     int sending_rank;
@@ -1566,6 +1574,8 @@ void worker(int rank, struct options &o)
     int base_count = 100;
     int hash_count = 0;
     int output_count = 0;
+	int running_workers = nproc - START_PROC;
+	if ( rank != ACCUM_PROC ) { running_workers = 0; } // only applies to ACCUM
 
     // OUTPUT_PROC could just skip the bcasts of dest_node and base path
     // (if we used a communicator without him).  OUTPUT_PROC won't need
@@ -1687,9 +1697,18 @@ void worker(int rank, struct options &o)
             worker_comparelist(rank, sending_rank, base_path, &dest_node, o);
             break;
 
-        case EXITCMD:
-            all_done = 1;
-            break;
+		case EXITCMD:
+			if ( sending_rank == MANAGER_PROC  ||  running_workers == 0 ) {
+				// terminate immediately if received from the manager rank
+				//   Otherwise wait for every running worker to send an EXITCMD.
+				//   This behavior is intended to ensure the ACCUM rank terinates
+				//   only after all UPDCHNKCMD messages have been received.
+				all_done = 1;
+			}
+			else {
+				running_workers--;
+			}
+			break;
         default:
             errsend(FATAL, "worker received unrecognized command\n");
             break;
@@ -1709,16 +1728,19 @@ void worker(int rank, struct options &o)
     {
         worker_flush_output(output_buffer, &output_count);
         free(output_buffer);
-        // no need for barrier ...
+        // no need to message, we are the last non-manager rank ...
     }
     else if (rank == ACCUM_PROC)
     {
+		// cleanup and notify manager of our termination
         hashtbl_destroy(chunk_hash);
-        MPI_Barrier(accum_comm);
+		send_worker_exit(MANAGER_PROC);
     }
     else
     {
-        MPI_Barrier(worker_comm);
+		// notify the ACCUM and manager of our termination
+		send_worker_exit(ACCUM_PROC);
+		send_worker_exit(MANAGER_PROC);
     }
 }
 

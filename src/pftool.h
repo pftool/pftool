@@ -30,7 +30,7 @@ void manager_add_examined_stats(int rank, int sending_rank, int *num_examined_fi
 void send_manager_examined_stats(int num_examined_files, size_t num_examined_bytes, int num_examined_dirs);
 
 //worker rank operations
-void worker(int rank, struct options &o);
+void worker(int rank, int nproc, struct options &o);
 void worker_check_chunk(int rank, int sending_rank, HASHTBL **chunk_hash);
 void worker_flush_output(char *output_buffer, int *output_count);
 void worker_output(int rank, int sending_rank, int log, char *output_buffer, int *output_count, struct options &o);
