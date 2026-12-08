@@ -590,7 +590,7 @@ int create_CTM(PathPtr& p_out, PathPtr& p_src)
 
 	//construct src hash
 	epoch_to_string(src_mtime, DATE_STRING_MAX, &mtime);
-	snprintf(src_to_hash, PATHSIZE_PLUS, "%s+%s", p_src->path(), src_mtime);
+	snprintf(src_to_hash, PATHSIZE_PLUS, "%.*s+%s", FILENAME_MAX, p_src->path(), src_mtime);
 	src_hash = str2sig(src_to_hash);
 
 	ctm_name = genCTFFilename(p_out->path());

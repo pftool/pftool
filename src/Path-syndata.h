@@ -235,10 +235,10 @@ public:
 							// if next level < max level -> not at leaf directory. Generate 
 							// directories if needed
       if (nxtlvl < _spec->max_level && _dnum < _spec->max_dirs)
-	  sprintf(nbuf,SYN_DIR_FMT,nxtlvl,_dnum++);	// generate directory name and increment directory number
+	  snprintf(nbuf,PATHSIZE_PLUS,SYN_DIR_FMT,nxtlvl,_dnum++);	// generate directory name and increment directory number
 							// if current level >= the level to start files, then do so
       else if (_dlvl >= _spec->start_files && _fnum < _spec->max_files)
-	  sprintf(nbuf,SYN_FILE_FMT,_fnum++,_o->syn_suffix);	// generate file name and increment file number
+	  snprintf(nbuf,PATHSIZE_PLUS,SYN_FILE_FMT,_fnum++,_o->syn_suffix);	// generate file name and increment file number
       else
 	  nbuf[0] = '\0';				// Nothing to generate? set to the empty string
 
