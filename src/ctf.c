@@ -67,7 +67,7 @@ char *_getCTFDir() {
 	  if (! CTFDir)
 	     return (char*)NULL;
 
-	  sprintf(CTFDir,"%s/%s", getenv("HOME"),CTF_DEFAULT_DIRECTORY);
+	  snprintf(CTFDir, PATH_MAX+1, "%s/%s", getenv("HOME"),CTF_DEFAULT_DIRECTORY);
 	  if( stat(CTFDir,&sbuf) < 0) {			// directory probably does not exist
 	    if(errno == ENOENT) {
 	      if(mkpath(CTFDir,S_IRWXU)) {		// problems creating the directory
@@ -261,7 +261,7 @@ char *genCTFFilename(const char *transfilename) {
 	  return((char *)NULL);	
 
 	md5fname = str2sig(transfilename);
-	sprintf(tmpname, "%s/%s", ctfdir, md5fname);
+	snprintf(tmpname, PATH_MAX+1, "%s/%s", ctfdir, md5fname);
 	if(md5fname) free(md5fname);			// we are done with this name ... clean up memory
 
 	return(strdup(tmpname));
