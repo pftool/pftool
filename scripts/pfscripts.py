@@ -10,6 +10,21 @@ import syslog
 import configparser
 import socket
 import subprocess
+import threading
+import traceback
+
+MPI_REGEX_FILTER_PATTERN = " *[a-zA-Z0-9\.\-_]+:rank[0-9]+\.pftool:"
+
+def stderr_filter(errpipe):
+    try:
+        mpiRE = re.compile(MPI_REGEX_FILTER_PATTERN)
+        for rawline in errpipe:
+            # filter any openmpi error messages
+            line = rawline.decode('utf-8')
+            if not mpiRE.match(line):
+                sys.stderr.write(line)
+    except:
+        traceback.print_exc()
 
 
 class PF:
@@ -51,10 +66,13 @@ class Commands:
 
     def run(self):
         # start the command subprocess
-        proc = subprocess.Popen(self.commands, stdout=subprocess.PIPE)
+        proc = subprocess.Popen(self.commands, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        # fire a separate thread for STDERR filtering
+        ethread = threading.Thread(target=stderr_filter, args=(proc.stderr,))
+        ethread.start()
         # initialize our regex sets and error dictionary
         errdict = {}
-        mpiRE = re.compile(" *[a-zA-Z0-9\.\-_]+:rank[0-9]+\.pftool:")
+        mpiRE = re.compile(MPI_REGEX_FILTER_PATTERN)
         errprefixRE = re.compile(" *RANK +[0-9]+ *: *ERROR +([A-Z]+) *: *")
         fileRE = re.compile(" +'(/.*)'")
         offsetRE = re.compile(" offs [0-9]+ ")
@@ -105,7 +123,8 @@ class Commands:
                         sys.stdout.write(line)
                     else:
                         sys.stdout.write(line)
-        # possibly output error summary
+        # await stderr term and possibly output error summary
+        ethread.join()
         if errdict:
             sys.stderr.write("\n-------- ERROR SUMMARY --------\n")
             for etype in errdict:
