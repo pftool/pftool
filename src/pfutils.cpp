@@ -1341,14 +1341,6 @@ void errsend(Lethality fatal, const char *error_text)
     //send an error message to the outputproc. Die if fatal.
     char errormsg[MESSAGESIZE] = {0};
 
-#ifdef CONDUIT
-    // possibly send a CONDUIT message, as well
-    snprintf( errormsg, MESSAGESIZE,
-              "#CONDUIT-MSG {\"Type\":\"ERROR\", \"Class\":\"%s\", \"Origin\":\"%s\", \"Errno\":%d, \"Message\":\"%s\"}",
-              (fatal) ? "FATAL" : "NONFATAL", "Unknown", errno, error_text );
-    write_output(errormsg, 1);
-#endif
-
     if (fatal)
         snprintf(errormsg, MESSAGESIZE, "ERROR FATAL: %s\n", error_text);
     else
