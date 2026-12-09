@@ -30,16 +30,16 @@ PathPtr
 Path::path_append(char *suffix) const
 {
 
-   char new_path[PATHSIZE_PLUS];
-   size_t len = strlen(_item->path);
+	char new_path[PATHSIZE_PLUS];
+	size_t len = strlen(_item->path);
 
-   strncpy(new_path, _item->path, PATHSIZE_PLUS);
-   strncpy(new_path + len, suffix, PATHSIZE_PLUS - len);
+	strncpy(new_path, _item->path, PATHSIZE_PLUS);
+	strncpy(new_path + len, suffix, PATHSIZE_PLUS - len);
 
-   if (new_path[PATHSIZE_PLUS - 1])
-      return PathPtr(); // return NULL, for overflow
+	if (new_path[PATHSIZE_PLUS - 1])
+		return PathPtr(); // return NULL, for overflow
 
-   return PathFactory::create(new_path);
+	return PathFactory::create(new_path);
 }
 
 // remove a suffix.  If <size> is negative, it is size of suffix to remove.
@@ -55,19 +55,19 @@ PathPtr
 Path::path_truncate(ssize_t size) const
 {
 
-   char new_path[PATHSIZE_PLUS];
+	char new_path[PATHSIZE_PLUS];
 
-   size_t new_len = size;
-   if (size < 0)
-      new_len = strlen(_item->path) - size;
+	size_t new_len = size;
+	if (size < 0)
+		new_len = strlen(_item->path) - size;
 
-   if (new_len >= PATHSIZE_PLUS)
-      return PathPtr(); // return NULL, for overflow/underflow
+	if (new_len >= PATHSIZE_PLUS)
+		return PathPtr(); // return NULL, for overflow/underflow
 
-   strncpy(new_path, _item->path, new_len);
-   new_path[new_len] = 0;
+	strncpy(new_path, _item->path, new_len);
+	new_path[new_len] = 0;
 
-   return PathFactory::create(new_path);
+	return PathFactory::create(new_path);
 }
 
 #ifdef MARFS
@@ -78,15 +78,15 @@ marfs_ctxt marfsctxt;
 char marfs_ctag_set;
 
 int initialize_marfs_context( void ) {
-   marfs_ctag_set = 0;
-   marfsCreateStream = NULL;
-   marfsSourceReadStream = NULL;
-   marfsDestReadStream = NULL;
-   // NOTE -- as pftool is NOT multi-threaded, we are allowing libmarfs itself to handle erasure locking
-   marfsctxt = marfs_init( MARFS_CONFIG_PATH, MARFS_BATCH, NULL );
-   if ( marfsctxt == NULL ) {
-      return -1;
-   }
-   return 0;
+	marfs_ctag_set = 0;
+	marfsCreateStream = NULL;
+	marfsSourceReadStream = NULL;
+	marfsDestReadStream = NULL;
+	// NOTE -- as pftool is NOT multi-threaded, we are allowing libmarfs itself to handle erasure locking
+	marfsctxt = marfs_init( MARFS_CONFIG_PATH, MARFS_BATCH, NULL );
+	if ( marfsctxt == NULL ) {
+		return -1;
+	}
+	return 0;
 }
 #endif

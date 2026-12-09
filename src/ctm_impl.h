@@ -13,9 +13,9 @@
 
 
 /**
-* Header file to hold CTM (Chunk Transfer Metadata) implementation
-* declarations
-*/
+ * Header file to hold CTM (Chunk Transfer Metadata) implementation
+ * declarations
+ */
 
 #ifndef      __CTM_IMPL_H
 #define      __CTM_IMPL_H
