@@ -18,10 +18,10 @@ typedef struct {
 
 // A structure to hold the description and limits for a Synthetic Data Tree specification 
 typedef struct {
-         int max_level;			// maximum levels in directory tree
-         size_t max_dirs;		// maximum number of directories per level
-         size_t max_files;		// maximum number of files per directory
-         int start_files;		// the level at which to start populating directories with files
+	int max_level;			// maximum levels in directory tree
+	size_t max_dirs;		// maximum number of directories per level
+	size_t max_files;		// maximum number of files per directory
+	int start_files;		// the level at which to start populating directories with files
 } SyndataTreeSpec;
 
 // convenient for outsiders to mock up dummy types
