@@ -3349,12 +3349,18 @@ void worker_comparelist(int rank,
         length = work_node.chksz;
 
         rc = compare_file(&work_node, &out_node, o.blocksize, o.meta_data_only, o);
-        if (o.meta_data_only || S_ISLNK(work_node.st.st_mode))
+        if (o.meta_data_only)
         {
             snprintf(copymsg, MESSAGESIZE,
-                     "INFO  DATACOMPARE compared '%s' to '%s'",
+                     "INFO  METACOMPARE compared '%s' to '%s'",
                      work_node.path, out_node.path);
         }
+		else if (S_ISLNK(work_node.st.st_mode))
+		{
+            snprintf(copymsg, MESSAGESIZE,
+                     "INFO  LINKCOMPARE compared '%s' to '%s'",
+                     work_node.path, out_node.path);
+		}
         else
         {
             snprintf(copymsg, MESSAGESIZE,

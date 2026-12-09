@@ -56,7 +56,7 @@ void usage()
     printf(" [-t]         specify file system type of destination file/directory\n");
     printf(" [-l]         turn on logging to syslog\n");
     printf(" [-P]         force destination to be treated as parallel (i.e. assume N:1 support)\n");
-    printf(" [-D]         perform block-compare, default: metadata-compare\n");
+    printf(" [-D]         perform data-compare, default: metadata-compare\n");
     printf(" [-o]         attempt to preserve source ownership (user/group) in COPY\n");
     printf(" [-e]         excludes files that match this pattern\n");
     printf(" [-v]         output verbosity [specify multiple times, to increase]\n");
@@ -756,7 +756,7 @@ int copy_file(PathPtr p_src,
 int compare_file(path_item *src_file,
                  path_item *dest_file,
                  size_t blocksize,
-                 int meta_data_only,
+                 int meta_data_cmp,
                  struct options &o)
 {
 
@@ -790,173 +790,163 @@ int compare_file(path_item *src_file,
     if (!p_dest->stat())
         return 2;
 
-    if (samefile(p_src, p_dest, o, -1))
-    {
+	// early meta cmp and exit
+	if ( meta_data_cmp )
+		return (samefile(p_src, p_dest, o, -1)) ? 0 : 1;
 
-        //metadata compare
-        if (meta_data_only)
-        {
-            return 0;
-        }
+	// special case for symlinks
+	if (p_src->is_link()) {
+		// quick check for non-link dest
+		if( !p_dest->is_link() ) { return -1; }
+		// allocate buffs to link tgt compare
+		char src_link_path[PATHSIZE_PLUS] = {0};
+		char dest_link_path[PATHSIZE_PLUS] = {0};
+		int numchars;
+		// actually perform readlink ops
+		numchars = p_src->readlink(src_link_path, PATHSIZE_PLUS);
+		if (numchars < 0)
+		{
+			errsend_fmt(NONFATAL, "Failed to read link '%s'\n", p_src->path());
+			return -1;
+		}
+		else if (numchars >= PATHSIZE_PLUS)
+		{
+			errsend_fmt(NONFATAL, "readlink '%s', not enough room for symlink target path\n", p_src->path());
+			return -1;
+		}
+		else if ( p_dest->readlink(dest_link_path, PATHSIZE_PLUS - 1) != numchars ) {
+			errsend_fmt(NONFATAL, "symlink target mismatch for '%s' and '%s'\n", p_src->path(), p_dest->path());
+			return -1;
+		}
+		// ensure NULL-terminator
+		src_link_path[numchars] = '\0';
+		dest_link_path[numchars] = '\0';
+		// actually strcmp the targets
+		if ( strncmp( src_link_path, dest_link_path, numchars ) ) {
+			errsend_fmt(NONFATAL, "symlink target mismatch for '%s' and '%s'\n", p_src->path(), p_dest->path());
+			return -1;
+		}
+		// symlinks match
+		return 0;
+	}
 
-        // special case for symlinks
-        if (p_src->is_link()) {
-            // quick check for non-link dest
-            if( !p_dest->is_link() ) { return -1; }
-            // allocate buffs to link tgt compare
-            char src_link_path[PATHSIZE_PLUS] = {0};
-            char dest_link_path[PATHSIZE_PLUS] = {0};
-            int numchars;
-            // actually perform readlink ops
-            numchars = p_src->readlink(src_link_path, PATHSIZE_PLUS);
-            if (numchars < 0)
-            {
-                errsend_fmt(NONFATAL, "Failed to read link '%s'\n", p_src->path());
-                return -1;
-            }
-            else if (numchars >= PATHSIZE_PLUS)
-            {
-                errsend_fmt(NONFATAL, "readlink '%s', not enough room for symlink target path\n", p_src->path());
-                return -1;
-            }
-            else if ( p_dest->readlink(dest_link_path, PATHSIZE_PLUS - 1) != numchars ) {
-                errsend_fmt(NONFATAL, "symlink target mismatch for '%s' and '%s'\n", p_src->path(), p_dest->path());
-                return -1;
-            }
-            // ensure NULL-terminator
-            src_link_path[numchars] = '\0';
-            dest_link_path[numchars] = '\0';
-            // actually strcmp the targets
-            if ( strncmp( src_link_path, dest_link_path, numchars ) ) {
-                errsend_fmt(NONFATAL, "symlink target mismatch for '%s' and '%s'\n", p_src->path(), p_dest->path());
-                return -1;
-            }
-            // symlinks match
-            return 0;
-        }
+	//byte compare
+	// allocate buffers and open files ...
+	rc = posix_memalign((void **)&ibuf, 4096, blocksize * sizeof(char));
+	if (!ibuf || rc)
+	{
+		errsend_fmt(NONFATAL, "Failed to allocate %lu bytes for reading '%s'\n",
+				blocksize, src_file->path);
+		return -1;
+	}
 
-        //byte compare
-        // allocate buffers and open files ...
-        rc = posix_memalign((void **)&ibuf, 4096, blocksize * sizeof(char));
-        if (!ibuf || rc)
-        {
-            errsend_fmt(NONFATAL, "Failed to allocate %lu bytes for reading '%s'\n",
-                        blocksize, src_file->path);
-            return -1;
-        }
+	rc = posix_memalign((void **)&obuf, 4096, blocksize * sizeof(char));
+	if (!obuf || rc)
+	{
+		errsend_fmt(NONFATAL, "Failed to allocate %lu bytes for reading '%s'\n",
+				blocksize, dest_file->path);
+		free(ibuf);
+		return -1;
+	}
 
-        rc = posix_memalign((void **)&obuf, 4096, blocksize * sizeof(char));
-        if (!obuf || rc)
-        {
-            errsend_fmt(NONFATAL, "Failed to allocate %lu bytes for reading '%s'\n",
-                        blocksize, dest_file->path);
-            free(ibuf);
-            return -1;
-        }
+	if (!p_src->open(read_flags, src_file->st.st_mode, offset, length) && !p_src->open(read_flags & ~O_DIRECT, src_file->st.st_mode, offset, length))
+	{
+		errsend_fmt(NONFATAL, "Failed to open file '%s' for compare source\n", p_src->path());
+		free(ibuf);
+		free(obuf);
+		return -1;
+	}
 
-        if (!p_src->open(read_flags, src_file->st.st_mode, offset, length) && !p_src->open(read_flags & ~O_DIRECT, src_file->st.st_mode, offset, length))
-        {
-            errsend_fmt(NONFATAL, "Failed to open file '%s' for compare source\n", p_src->path());
-            free(ibuf);
-            free(obuf);
-            return -1;
-        }
+	if (!p_dest->open(read_flags, dest_file->st.st_mode, offset, length) && !p_dest->open(read_flags & ~O_DIRECT, dest_file->st.st_mode, offset, length))
+	{
+		errsend_fmt(NONFATAL, "Failed to open file '%s' for compare destination\n", p_dest->path());
+		free(ibuf);
+		free(obuf);
+		return -1;
+	}
 
-        if (!p_dest->open(read_flags, dest_file->st.st_mode, offset, length) && !p_dest->open(read_flags & ~O_DIRECT, dest_file->st.st_mode, offset, length))
-        {
-            errsend_fmt(NONFATAL, "Failed to open file '%s' for compare destination\n", p_dest->path());
-            free(ibuf);
-            free(obuf);
-            return -1;
-        }
+	//incase someone accidently set an offset+length that exceeds the file bounds
+	if ((src_file->st.st_size - offset) < length)
+	{
+		length = src_file->st.st_size - offset;
+	}
+	//a file less than blocksize
+	if (length < blocksize)
+	{
+		blocksize = length;
+	}
+	crc = 0;
+	while (completed != length)
+	{
 
-        //incase someone accidently set an offset+length that exceeds the file bounds
-        if ((src_file->st.st_size - offset) < length)
-        {
-            length = src_file->st.st_size - offset;
-        }
-        //a file less than blocksize
-        if (length < blocksize)
-        {
-            blocksize = length;
-        }
-        crc = 0;
-        while (completed != length)
-        {
+		// Wasteful?  If we fail to read blocksize, we'll have a problem
+		// anyhow.  And if we succeed, then we'll wipe this all out with
+		// the data, anyhow.  [See also memsets in copy_file()]
+		//
+		//            memset(ibuf, 0, blocksize);
+		//            memset(obuf, 0, blocksize);
 
-            // Wasteful?  If we fail to read blocksize, we'll have a problem
-            // anyhow.  And if we succeed, then we'll wipe this all out with
-            // the data, anyhow.  [See also memsets in copy_file()]
-            //
-            //            memset(ibuf, 0, blocksize);
-            //            memset(obuf, 0, blocksize);
+		//blocksize is too big
+		if ((length - completed) < blocksize)
+		{
+			blocksize = (length - completed);
+		}
 
-            //blocksize is too big
-            if ((length - completed) < blocksize)
-            {
-                blocksize = (length - completed);
-            }
+		bytes_processed = p_src->read(ibuf, blocksize, completed + offset);
+		if (bytes_processed != blocksize)
+		{
+			snprintf(errormsg, MESSAGESIZE, "'%s': Read %zd bytes instead of %zd for compare",
+					src_file->path, bytes_processed, blocksize);
+			errsend(NONFATAL, errormsg);
+			free(ibuf);
+			free(obuf);
+			return -1;
+		}
 
-            bytes_processed = p_src->read(ibuf, blocksize, completed + offset);
-            if (bytes_processed != blocksize)
-            {
-                snprintf(errormsg, MESSAGESIZE, "'%s': Read %zd bytes instead of %zd for compare",
-                        src_file->path, bytes_processed, blocksize);
-                errsend(NONFATAL, errormsg);
-                free(ibuf);
-                free(obuf);
-                return -1;
-            }
+		bytes_processed = p_dest->read(obuf, blocksize, completed + offset);
+		if (bytes_processed != blocksize)
+		{
+			snprintf(errormsg, MESSAGESIZE, "'%s': Read %zd bytes instead of %zd for compare",
+					dest_file->path, bytes_processed, blocksize);
+			errsend(NONFATAL, errormsg);
+			free(ibuf);
+			free(obuf);
+			return -1;
+		}
 
-            bytes_processed = p_dest->read(obuf, blocksize, completed + offset);
-            if (bytes_processed != blocksize)
-            {
-                snprintf(errormsg, MESSAGESIZE, "'%s': Read %zd bytes instead of %zd for compare",
-                        dest_file->path, bytes_processed, blocksize);
-                errsend(NONFATAL, errormsg);
-                free(ibuf);
-                free(obuf);
-                return -1;
-            }
+		crc = memcmp(ibuf, obuf, blocksize);
+		if (crc != 0)
+		{
+			completed = length;
+			break; // this code never worked prior to this addition, would read till EOF and fail.
+		}
 
-            crc = memcmp(ibuf, obuf, blocksize);
-            if (crc != 0)
-            {
-                completed = length;
-                break; // this code never worked prior to this addition, would read till EOF and fail.
-            }
+		completed += blocksize;
+	}
 
-            completed += blocksize;
-        }
+	if (!p_src->close())
+	{
+		snprintf(errormsg, MESSAGESIZE, "Failed to close src file: '%s'", src_file->path);
+		errsend(NONFATAL, errormsg);
+		free(ibuf);
+		free(obuf);
+		return -1;
+	}
 
-        if (!p_src->close())
-        {
-            snprintf(errormsg, MESSAGESIZE, "Failed to close src file: '%s'", src_file->path);
-            errsend(NONFATAL, errormsg);
-            free(ibuf);
-            free(obuf);
-            return -1;
-        }
-
-        if (!p_dest->close())
-        {
-            snprintf(errormsg, MESSAGESIZE, "Failed to close dst file: '%s'", dest_file->path);
-            errsend(NONFATAL, errormsg);
-            free(ibuf);
-            free(obuf);
-            return -1;
-        }
-        free(ibuf);
-        free(obuf);
-        if (crc != 0)
-            return 1;
-        else
-            return 0;
-    }
-    else
-        return 1;
-
-    return 0;
+	if (!p_dest->close())
+	{
+		snprintf(errormsg, MESSAGESIZE, "Failed to close dst file: '%s'", dest_file->path);
+		errsend(NONFATAL, errormsg);
+		free(ibuf);
+		free(obuf);
+		return -1;
+	}
+	free(ibuf);
+	free(obuf);
+	if (crc != 0)
+		return 1;
+	else
+		return 0;
 }
 
 // make <dest_file> have the same meta-data as <src_file>
