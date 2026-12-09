@@ -1698,7 +1698,7 @@ void worker(int rank, int nproc, struct options &o)
             break;
 
 		case EXITCMD:
-			if ( sending_rank == MANAGER_PROC  ||  running_workers == 0 ) {
+			if ( sending_rank == MANAGER_PROC  ||  running_workers <= 1 ) {
 				// terminate immediately if received from the manager rank
 				//   Otherwise wait for every running worker to send an EXITCMD.
 				//   This behavior is intended to ensure the ACCUM rank terinates
