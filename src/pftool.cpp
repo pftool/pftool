@@ -447,7 +447,7 @@ int main(int argc, char *argv[])
     {
 
         char sysmsg[MESSAGESIZE + 50] = {0};
-        sprintf(sysmsg, "pftool: [%s] -- ", o.jid);
+        snprintf(sysmsg, MESSAGESIZE + 50, "pftool: [%s] -- ", o.jid);
         openlog(sysmsg, (LOG_PID | LOG_CONS), LOG_USER);
     }
 
@@ -649,9 +649,9 @@ void human_readable(char *buf, size_t buf_size, size_t value)
     }
 
     if (unit)
-        sprintf(buf, "%8.3f %s", remain, unit_name[unit]);
+        snprintf(buf, buf_size, "%8.3f %s", remain, unit_name[unit]);
     else
-        sprintf(buf, "%zd  ", value);
+        snprintf(buf, buf_size, "%zd  ", value);
 }
 
 // taking care to avoid losing significant precision ...
@@ -3094,7 +3094,7 @@ void process_stat_buffer(path_item *path_buffer,
             printmode(work_node.st.st_mode, modebuf);
             memcpy(&sttm, localtime(&work_node.st.st_mtime), sizeof(sttm));
             strftime(timebuf, sizeof(timebuf), "%a %b %d %Y %H:%M:%S", &sttm);
-            sprintf(statrecord, "INFO  DATASTAT - %s %6lu %6d %6d %21zd %s '%s'\n",
+            snprintf(statrecord, MESSAGESIZE, "INFO  DATASTAT - %s %6lu %6d %6d %21zd %s '%s'\n",
                     modebuf, (long unsigned int)work_node.st.st_blocks,
                     work_node.st.st_uid, work_node.st.st_gid,
                     (size_t)work_node.st.st_size, timebuf, work_node.path);

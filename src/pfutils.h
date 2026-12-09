@@ -57,8 +57,8 @@ typedef void *SyndataBufPtr; /* eliminates some need for #ifdefs */
 
 #define DATE_STRING_MAX 64 /* includes room for leading '+', when used in filenames */
 #define PATHSIZE_PLUS (FILENAME_MAX + DATE_STRING_MAX + 30)
-#define ERRORSIZE PATHSIZE_PLUS
-#define MESSAGESIZE PATHSIZE_PLUS
+#define ERRORSIZE ( FILENAME_MAX * 4 )
+#define MESSAGESIZE ( FILENAME_MAX * 4 )
 #define MESSAGEBUFFER 400
 
 #define MAX_TEMP_UNLINK_ITER 3

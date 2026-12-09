@@ -213,10 +213,10 @@ void hex_dump_bytes(char *b, int len, char *outhexbuf)
 
     for (str_index = 0; str_index < str_max; str_index++)
     {
-        sprintf(tmsg, "%02X", ptr[str_index]);
+        snprintf(tmsg, 3, "%02X", ptr[str_index]);
         strncat(smsg, tmsg, 2); // controlled, no overflow
     }
-    sprintf(outhexbuf, "%s", smsg);
+    snprintf(outhexbuf, len, "%s", smsg);
 }
 
 /**
@@ -485,21 +485,21 @@ int one_byte_read(const char *path)
     fd = open(path, O_RDONLY);
     if (fd < 0)
     {
-        sprintf(errormsg, "Failed to open file '%s' for read", path);
+        snprintf(errormsg, MESSAGESIZE, "Failed to open file '%s' for read", path);
         errsend(NONFATAL, errormsg);
         return -1;
     }
     bytes_processed = read(fd, &data, 1);
     if (bytes_processed != 1)
     {
-        sprintf(errormsg, "'%s': Read %d bytes instead of %d", path, bytes_processed, 1);
+        snprintf(errormsg, MESSAGESIZE, "'%s': Read %d bytes instead of %d", path, bytes_processed, 1);
         errsend(NONFATAL, errormsg);
         return -1;
     }
     rc = close(fd);
     if (rc != 0)
     {
-        sprintf(errormsg, "Failed to close file: '%s'", path);
+        snprintf(errormsg, MESSAGESIZE, "Failed to close file: '%s'", path);
         errsend(NONFATAL, errormsg);
         return -1;
     }
@@ -900,7 +900,7 @@ int compare_file(path_item *src_file,
             bytes_processed = p_src->read(ibuf, blocksize, completed + offset);
             if (bytes_processed != blocksize)
             {
-                sprintf(errormsg, "'%s': Read %zd bytes instead of %zd for compare",
+                snprintf(errormsg, MESSAGESIZE, "'%s': Read %zd bytes instead of %zd for compare",
                         src_file->path, bytes_processed, blocksize);
                 errsend(NONFATAL, errormsg);
                 free(ibuf);
@@ -911,7 +911,7 @@ int compare_file(path_item *src_file,
             bytes_processed = p_dest->read(obuf, blocksize, completed + offset);
             if (bytes_processed != blocksize)
             {
-                sprintf(errormsg, "'%s': Read %zd bytes instead of %zd for compare",
+                snprintf(errormsg, MESSAGESIZE, "'%s': Read %zd bytes instead of %zd for compare",
                         dest_file->path, bytes_processed, blocksize);
                 errsend(NONFATAL, errormsg);
                 free(ibuf);
@@ -931,7 +931,7 @@ int compare_file(path_item *src_file,
 
         if (!p_src->close())
         {
-            sprintf(errormsg, "Failed to close src file: '%s'", src_file->path);
+            snprintf(errormsg, MESSAGESIZE, "Failed to close src file: '%s'", src_file->path);
             errsend(NONFATAL, errormsg);
             free(ibuf);
             free(obuf);
@@ -940,7 +940,7 @@ int compare_file(path_item *src_file,
 
         if (!p_dest->close())
         {
-            sprintf(errormsg, "Failed to close dst file: '%s'", dest_file->path);
+            snprintf(errormsg, MESSAGESIZE, "Failed to close dst file: '%s'", dest_file->path);
             errsend(NONFATAL, errormsg);
             free(ibuf);
             free(obuf);
@@ -1105,7 +1105,7 @@ void send_path_buffer(int target_rank, int command, path_item *buffer, int *buff
     workbuf = (char *)malloc(worksize * sizeof(char));
     if (!workbuf)
     {
-        fprintf(stderr, "Failed to allocate %lu bytes for workbuf\n", worksize);
+        fprintf(stderr, "Failed to allocate %d bytes for workbuf\n", worksize);
         MPI_Abort(MPI_COMM_WORLD, -1);
     }
     for (i = 0; i < *buffer_count; i++)
@@ -1937,7 +1937,7 @@ int check_temporary(PathPtr p_src, path_item *out_node)
     if (rc)
         return rc;
 
-    snprintf(src_to_hash, PATHSIZE_PLUS, "%s+%s", p_src->path(), src_mtime_str);
+    snprintf(src_to_hash, PATHSIZE_PLUS, "%.*s+%s", FILENAME_MAX, p_src->path(), src_mtime_str);
     src_to_hash[PATHSIZE_PLUS - 1] = 0; /* no need for this */
 
     return check_ctm_match(src_to_hash, out_node->path);
