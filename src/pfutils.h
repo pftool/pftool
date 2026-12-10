@@ -1,15 +1,15 @@
 /*
-*This material was prepared by the Los Alamos National Security, LLC (LANS) under
-*Contract DE-AC52-06NA25396 with the U.S. Department of Energy (DOE). All rights
-*in the material are reserved by DOE on behalf of the Government and LANS
-*pursuant to the contract. You are authorized to use the material for Government
-*purposes but it is not to be released or distributed to the public. NEITHER THE
-*UNITED STATES NOR THE UNITED STATES DEPARTMENT OF ENERGY, NOR THE LOS ALAMOS
-*NATIONAL SECURITY, LLC, NOR ANY OF THEIR EMPLOYEES, MAKES ANY WARRANTY, EXPRESS
-*OR IMPLIED, OR ASSUMES ANY LEGAL LIABILITY OR RESPONSIBILITY FOR THE ACCURACY,
-*COMPLETENESS, OR USEFULNESS OF ANY INFORMATION, APPARATUS, PRODUCT, OR PROCESS
-*DISCLOSED, OR REPRESENTS THAT ITS USE WOULD NOT INFRINGE PRIVATELY OWNED RIGHTS.
-*/
+ *This material was prepared by the Los Alamos National Security, LLC (LANS) under
+ *Contract DE-AC52-06NA25396 with the U.S. Department of Energy (DOE). All rights
+ *in the material are reserved by DOE on behalf of the Government and LANS
+ *pursuant to the contract. You are authorized to use the material for Government
+ *purposes but it is not to be released or distributed to the public. NEITHER THE
+ *UNITED STATES NOR THE UNITED STATES DEPARTMENT OF ENERGY, NOR THE LOS ALAMOS
+ *NATIONAL SECURITY, LLC, NOR ANY OF THEIR EMPLOYEES, MAKES ANY WARRANTY, EXPRESS
+ *OR IMPLIED, OR ASSUMES ANY LEGAL LIABILITY OR RESPONSIBILITY FOR THE ACCURACY,
+ *COMPLETENESS, OR USEFULNESS OF ANY INFORMATION, APPARATUS, PRODUCT, OR PROCESS
+ *DISCLOSED, OR REPRESENTS THAT ITS USE WOULD NOT INFRINGE PRIVATELY OWNED RIGHTS.
+ */
 
 #ifndef __PF_UTILS_H
 #define __PF_UTILS_H
@@ -57,8 +57,8 @@ typedef void *SyndataBufPtr; /* eliminates some need for #ifdefs */
 
 #define DATE_STRING_MAX 64 /* includes room for leading '+', when used in filenames */
 #define PATHSIZE_PLUS (FILENAME_MAX + DATE_STRING_MAX + 30)
-#define ERRORSIZE PATHSIZE_PLUS
-#define MESSAGESIZE PATHSIZE_PLUS
+#define ERRORSIZE ( FILENAME_MAX * 4 )
+#define MESSAGESIZE ( FILENAME_MAX * 4 )
 #define MESSAGEBUFFER 400
 
 #define MAX_TEMP_UNLINK_ITER 3
@@ -121,16 +121,16 @@ typedef void *SyndataBufPtr; /* eliminates some need for #ifdefs */
 // rid of get_stat_fs_info().
 enum SrcDstFSType
 {
-    ANYFS = 0,
+	ANYFS = 0,
 
-    PANASASFS = 1, // everything after here supports N:1 (see PARALLEL_DESTFS)
-    GPFSFS = 2,
-    NULLFS = 3,
-    SYNDATAFS = 4,
-    FUSEFS = 5,
+	PANASASFS = 1, // everything after here supports N:1 (see PARALLEL_DESTFS)
+	GPFSFS = 2,
+	NULLFS = 3,
+	SYNDATAFS = 4,
+	FUSEFS = 5,
 
-    PLFSFS = 7,
-    MARFSFS = 8,
+	PLFSFS = 7,
+	MARFSFS = 8,
 };
 #define PARALLEL_DESTFS PANASASFS /* beginning of SrcDstFSTypes supporting N:1 writes */
 
@@ -140,36 +140,36 @@ enum SrcDstFSType
 #define O_DEST_PATH        004000000000
 // attempt to verify that our custom open flags do not collide with system defs
 #if ( ( O_CONCURRENT_WRITE == 0 )  ||  ( O_CONCURRENT_WRITE & \
-      ( O_RDONLY | O_WRONLY | O_RDWR | \
-        O_CREAT | O_EXCL | O_TRUNC | \
-        O_APPEND | O_DIRECTORY | O_DIRECT | \
-        O_NOFOLLOW | O_NOATIME | O_CLOEXEC | \
-        O_ACCMODE | O_NOCTTY | O_NONBLOCK | \
-        O_DSYNC | O_LARGEFILE | FASYNC \
-      ) ) \
-    )
+			( O_RDONLY | O_WRONLY | O_RDWR | \
+			  O_CREAT | O_EXCL | O_TRUNC | \
+			  O_APPEND | O_DIRECTORY | O_DIRECT | \
+			  O_NOFOLLOW | O_NOATIME | O_CLOEXEC | \
+			  O_ACCMODE | O_NOCTTY | O_NONBLOCK | \
+			  O_DSYNC | O_LARGEFILE | FASYNC \
+			  ) ) \
+			  )
 #error "O_CONCURRENT_WRITE definition collides with existing open() flag values!"
 #endif
 #if ( ( O_SOURCE_PATH == 0 )  ||  ( O_SOURCE_PATH & \
-      ( O_RDONLY | O_WRONLY | O_RDWR | \
-        O_CREAT | O_EXCL | O_TRUNC | \
-        O_APPEND | O_DIRECTORY | O_DIRECT | \
-        O_NOFOLLOW | O_NOATIME | O_CLOEXEC | \
-        O_ACCMODE | O_NOCTTY | O_NONBLOCK | \
-        O_DSYNC | O_LARGEFILE | FASYNC \
-      ) ) \
-    )
+			( O_RDONLY | O_WRONLY | O_RDWR | \
+			  O_CREAT | O_EXCL | O_TRUNC | \
+			  O_APPEND | O_DIRECTORY | O_DIRECT | \
+			  O_NOFOLLOW | O_NOATIME | O_CLOEXEC | \
+			  O_ACCMODE | O_NOCTTY | O_NONBLOCK | \
+			  O_DSYNC | O_LARGEFILE | FASYNC \
+			  ) ) \
+			  )
 #error "O_SOURCE_PATH definition collides with existing open() flag values!"
 #endif
 #if ( ( O_DEST_PATH == 0 )  ||  ( O_DEST_PATH & \
-      ( O_RDONLY | O_WRONLY | O_RDWR | \
-        O_CREAT | O_EXCL | O_TRUNC | \
-        O_APPEND | O_DIRECTORY | O_DIRECT | \
-        O_NOFOLLOW | O_NOATIME | O_CLOEXEC | \
-        O_ACCMODE | O_NOCTTY | O_NONBLOCK | \
-        O_DSYNC | O_LARGEFILE | FASYNC \
-      ) ) \
-    )
+			( O_RDONLY | O_WRONLY | O_RDWR | \
+			  O_CREAT | O_EXCL | O_TRUNC | \
+			  O_APPEND | O_DIRECTORY | O_DIRECT | \
+			  O_NOFOLLOW | O_NOATIME | O_CLOEXEC | \
+			  O_ACCMODE | O_NOCTTY | O_NONBLOCK | \
+			  O_DSYNC | O_LARGEFILE | FASYNC \
+			  ) ) \
+			  )
 #error "O_DEST_PATH definition collides with existing open() flag values!"
 #endif
 
@@ -180,22 +180,22 @@ typedef unsigned long long int uint_64;
 //mpi_commands
 enum cmd_opcode
 {
-    EXITCMD,
-    UPDCHUNKCMD,
-    BUFFEROUTCMD,
-    OUTCMD,
-    LOGCMD,
-    LOGONLYCMD,
-    COMPARECMD,
-    COPYCMD,
-    PROCESSCMD,
-    INPUTCMD,
-    DIRCMD,
-    WORKDONECMD,
-    NONFATALINCCMD,
-    CHUNKBUSYCMD,
-    COPYSTATSCMD,
-    EXAMINEDSTATSCMD,
+	EXITCMD,
+	UPDCHUNKCMD,
+	BUFFEROUTCMD,
+	OUTCMD,
+	LOGCMD,
+	LOGONLYCMD,
+	COMPARECMD,
+	COPYCMD,
+	PROCESSCMD,
+	INPUTCMD,
+	DIRCMD,
+	WORKDONECMD,
+	NONFATALINCCMD,
+	CHUNKBUSYCMD,
+	COPYSTATSCMD,
+	EXAMINEDSTATSCMD,
 };
 typedef enum cmd_opcode OpCode;
 
@@ -208,39 +208,39 @@ typedef enum cmd_opcode OpCode;
 // for errsend
 enum Lethality
 {
-    NONFATAL = 0,
-    FATAL = 1
+	NONFATAL = 0,
+	FATAL = 1
 };
 
 // for write_output (unused)
 // TBD: would be nicer to have OUT=1, SYS=2, BOTH=3
 enum OutputMode
 {
-    LOG_OUT = 0,
-    LOG_BOTH = 1,
-    LOG_SYS = 2
+	LOG_OUT = 0,
+	LOG_BOTH = 1,
+	LOG_SYS = 2
 };
 
 enum WorkType
 {
-    COPYWORK = 0,
-    LSWORK,
-    COMPAREWORK
+	COPYWORK = 0,
+	LSWORK,
+	COMPAREWORK
 };
 
 enum FileType
 {
-    NONE = 0, // deleted?  irrelevant?  see process_stat_buffer()
-    TBD,      // not yet initialized by factory
+	NONE = 0, // deleted?  irrelevant?  see process_stat_buffer()
+	TBD,      // not yet initialized by factory
 
-    REGULARFILE,
-    FUSEFILE,
-    PLFSFILE,
-    MARFSFILE,
+	REGULARFILE,
+	FUSEFILE,
+	PLFSFILE,
+	MARFSFILE,
 
-    SYNDATA, // synthetic data (no file - in memory read)
-    NULLFILE,
-    NULLDIR // no-cost writes
+	SYNDATA, // synthetic data (no file - in memory read)
+	NULLFILE,
+	NULLDIR // no-cost writes
 };
 
 // this is currently only used in three places:
@@ -249,88 +249,88 @@ enum FileType
 // (c) copy_file() checks to see whether (dest_file.fstype == PAN_FS)
 enum FSType
 {
-    UNKNOWN_FS = 0,
-    PAN_FS,
+	UNKNOWN_FS = 0,
+	PAN_FS,
 };
 
 //Structs and typedefs
 //options{
 struct options
 {
-    int verbose; // each '-v' increases verbosity
-    int debug;   // each '-g' increases diagnostic-level
-    int recurse;
-    int logging;
-    FSType dest_fstype; // specifies the FS type of the destination
-    int different;
-    int parallel_dest;
-    int direct_write;
-    int direct_read;
-    int work_type;
-    int meta_data_only;
-    size_t blocksize;
-    size_t chunk_at;
-    size_t chunksize;
-    int preserve; // attempt to preserve ownership during copies.
+	int verbose; // each '-v' increases verbosity
+	int debug;   // each '-g' increases diagnostic-level
+	int recurse;
+	int logging;
+	FSType dest_fstype; // specifies the FS type of the destination
+	int different;
+	int parallel_dest;
+	int direct_write;
+	int direct_read;
+	int work_type;
+	int meta_data_only;
+	size_t blocksize;
+	size_t chunk_at;
+	size_t chunksize;
+	int preserve; // attempt to preserve ownership during copies.
 
-    char exclude[PATHSIZE_PLUS]; // pattern/list to exclude
+	char exclude[PATHSIZE_PLUS]; // pattern/list to exclude
 
-    char file_list[PATHSIZE_PLUS];
-    int use_file_list;
-    char jid[128];
+	char file_list[PATHSIZE_PLUS];
+	int use_file_list;
+	char jid[128];
 
-    int max_readdir_ranks;
+	int max_readdir_ranks;
 
 #if GEN_SYNDATA
-    char syn_pattern[128];           // a file holding a pattern to be used when generating synthetic data
-    char syn_suffix[SYN_SUFFIX_MAX]; // holds the suffix for syntheticlly generated files - should be the syn_size as specified by the user
-    size_t syn_size;                 // the size of each syntheticlly generated file
+	char syn_pattern[128];           // a file holding a pattern to be used when generating synthetic data
+	char syn_suffix[SYN_SUFFIX_MAX]; // holds the suffix for syntheticlly generated files - should be the syn_size as specified by the user
+	size_t syn_size;                 // the size of each syntheticlly generated file
 #endif
 
-    // see ANYFS, etc, #define'd above.
-    SrcDstFSType sourcefs;
-    SrcDstFSType destfs;
+	// see ANYFS, etc, #define'd above.
+	SrcDstFSType sourcefs;
+	SrcDstFSType destfs;
 };
 
 struct worker_proc_status
 {
-    char inuse;
-    char readdir;
+	char inuse;
+	char readdir;
 };
 
 // the basic object used by pftool internals
 typedef struct path_item
 {
-    int start; // tells us if this path item was created by the inital list provided by the user
-    FileType ftype;
-    FileType dest_ftype;
-    FSType fstype; // the file system type of the source file
-    struct stat st;
+	int start; // tells us if this path item was created by the inital list provided by the user
+	FileType ftype;
+	FileType dest_ftype;
+	FSType fstype; // the file system type of the source file
+	struct stat st;
 
-    // the transfer chunk size of the file. For non-chunked file, this is the
-    // tranfer length or file length
-    off_t chksz;
-    int chkidx; // the chunk index or number of the chunk being processed
-    int packable;
-    int temp_flag;
+	// the transfer chunk size of the file. For non-chunked file, this is the
+	// tranfer length or file length
+	off_t chksz;
+	int chkidx; // the chunk index or number of the chunk being processed
+	int packable;
+	int temp_flag;
 
-    // keep this last, for efficient init
-    char path[PATHSIZE_PLUS];
-    char timestamp[DATE_STRING_MAX];
+	// keep this last, for efficient init
+	char path[PATHSIZE_PLUS];
+	char timestamp[DATE_STRING_MAX];
 } path_item;
 
 // A queue to store all of our input nodes
 typedef struct path_list
 {
-    path_item data;
-    struct path_list *next;
+	path_item data;
+	struct path_list *next;
 } path_list;
 
 typedef struct work_buf_list
 {
-    char *buf;
-    int size;
-    struct work_buf_list *next;
+	char *buf;
+	int size;
+	struct work_buf_list *next;
 } work_buf_list;
 
 //Function Declarations
@@ -343,7 +343,7 @@ const char *cmd2str(OpCode cmdidx);
 void get_base_path(char *base_path, const path_item *path, int wildcard);
 //void get_dest_path(path_item beginning_node, const char *dest_path, path_item *dest_node, int makedir, int num_paths, struct options o);
 void get_dest_path(path_item *dest_node, const char *dest_path, const path_item *beginning_node,
-                   int makedir, int num_paths, struct options &o);
+		int makedir, int num_paths, struct options &o);
 //char *get_output_path(const char *base_path, path_item src_node, path_item dest_node, struct options o);
 void get_output_path(char *output_path, const char *base_path, const path_item *src_node, const path_item *dest_node, struct options &o);
 void get_output_path(path_item *out_node, const char *base_path, const path_item *src_node, const path_item *dest_node, struct options &o, int rename_flag);

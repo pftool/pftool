@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -u
 import os.path
 import sys
 import time
@@ -161,7 +161,7 @@ if __name__ == "__main__":
         '-D',
         '--data',
         action='store_true',
-        help='Compare data content of files, in addition to metadata',
+        help='Compare data content of files, instead of metadata',
         default=False
     )
 
