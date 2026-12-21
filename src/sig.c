@@ -96,7 +96,7 @@ char *sig2str(unsigned char *sig)
 	{ // make sure we have a digest to convert
 		out = (char *)malloc(SIG_DIGEST_LENGTH * 2 + 1);
 		for (n = 0; n < SIG_DIGEST_LENGTH; ++n)
-			snprintf(&(out[n * 2]), SIG_DIGEST_LENGTH * 2, "%02x", (unsigned int)sig[n]);
+			snprintf(&(out[n * 2]), 3, "%02x", (unsigned int)sig[n]);
 	}
 
 	return out;
